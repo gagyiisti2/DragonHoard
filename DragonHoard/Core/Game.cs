@@ -23,14 +23,19 @@ namespace DragonHoard.Core
         private const float NearPlane = 0.1f;
         private const float FarPlane = 1000f;
 
+        private const float CameraRotationSpeed = MathF.PI / 2f; // 90 fok masodpercenkent
+
         private readonly IWindow window;
 
         private GL gl = null!;
         private IInputContext input = null!;
+        private IKeyboard keyboard = null!;
         private ImGuiController imGui = null!;
 
         private ShaderProgram litShader = null!;
         private Mesh cube = null!;
+
+        private readonly OrbitCamera camera = new(Vector3D<float>.Zero, distance: 6f, yaw: 0f, pitch: 0.3f);
 
         public Game(IWindow window)
         {
@@ -47,6 +52,8 @@ namespace DragonHoard.Core
         {
             gl = window.CreateOpenGL();
             input = window.CreateInput();
+            keyboard = input.Keyboards.FirstOrDefault()
+                ?? throw new InvalidOperationException("No keyboard found.");
             imGui = new ImGuiController(gl, window, input);
 
             // sotet, vorosesbarna hatter - amig nincs skybox
@@ -64,16 +71,42 @@ namespace DragonHoard.Core
 
         private void OnUpdate(double deltaTime)
         {
-            imGui.Update((float)deltaTime);
+            float dt = (float)deltaTime;
+
+            UpdateCamera(dt);
+
+            imGui.Update(dt);
+        }
+
+        /// <summary>
+        /// Folyamatos iranyitas: amig a billentyu le van nyomva, a kamera forog.
+        /// A deltaTime-mal valo szorzas miatt a sebesseg nem fugg a kepkockaszamtol.
+        /// </summary>
+        private void UpdateCamera(float dt)
+        {
+            // ha egy ImGui-mezobe irunk, ne mozogjon a kamera (a Rubik-kockanal tanultuk)
+            if (ImGui.GetIO().WantCaptureKeyboard)
+                return;
+
+            float yawInput = 0f;
+            float pitchInput = 0f;
+            if (keyboard.IsKeyPressed(Key.Left)) yawInput -= 1f;
+            if (keyboard.IsKeyPressed(Key.Right)) yawInput += 1f;
+            if (keyboard.IsKeyPressed(Key.Up)) pitchInput += 1f;
+            if (keyboard.IsKeyPressed(Key.Down)) pitchInput -= 1f;
+
+            camera.Rotate(yawInput * CameraRotationSpeed * dt, pitchInput * CameraRotationSpeed * dt);
+
+            // 1: masodpercenkent felere kozelit, 2: ketszeresre tavolodik
+            if (keyboard.IsKeyPressed(Key.Number1)) camera.Zoom(MathF.Pow(0.5f, dt));
+            if (keyboard.IsKeyPressed(Key.Number2)) camera.Zoom(MathF.Pow(2f, dt));
         }
 
         private void OnRender(double deltaTime)
         {
             gl.Clear(ClearBufferMask.ColorBufferBit | ClearBufferMask.DepthBufferBit);
 
-            // egyelore rogzitett kamera: elolrol, kicsit felulrol nez az origora
-            var cameraPosition = new Vector3D<float>(0f, 2f, 5f);
-            Matrix4X4<float> view = Matrix4X4.CreateLookAt(cameraPosition, Vector3D<float>.Zero, Vector3D<float>.UnitY);
+            Matrix4X4<float> view = camera.ViewMatrix;
             Matrix4X4<float> projection = Matrix4X4.CreatePerspectiveFieldOfView(
                 FieldOfView, CameraMath.AspectRatio(window.FramebufferSize), NearPlane, FarPlane);
 
@@ -83,7 +116,7 @@ namespace DragonHoard.Core
             litShader.SetUniform("uProjection", projection);
             litShader.SetUniform("uLightPos", new Vector3D<float>(5f, 10f, 5f));
             litShader.SetUniform("uLightColor", new Vector3D<float>(1f, 1f, 1f));
-            litShader.SetUniform("uViewPos", cameraPosition);
+            litShader.SetUniform("uViewPos", camera.Position);
 
             DrawLit(cube, Matrix4X4<float>.Identity, new Vector4D<float>(0.8f, 0.3f, 0.1f, 1f), shininess: 32f);
 
@@ -106,11 +139,15 @@ namespace DragonHoard.Core
             mesh.Draw();
         }
 
-        private static void DrawDebugWindow()
+        private void DrawDebugWindow()
         {
             ImGui.Begin("Debug", ImGuiWindowFlags.AlwaysAutoResize);
             // az ImGui sajat, kisimitott FPS-erteke (nem ugral kepkockankent)
             ImGui.Text($"FPS: {ImGui.GetIO().Framerate:F0}");
+
+            Vector3D<float> position = camera.Position;
+            ImGui.Text($"Camera: ({position.X:F1}, {position.Y:F1}, {position.Z:F1})  distance: {camera.Distance:F1}");
+            ImGui.Text("Arrows: rotate, 1/2: zoom in/out");
             ImGui.End();
         }
 
