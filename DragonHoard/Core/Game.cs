@@ -34,6 +34,7 @@ namespace DragonHoard.Core
 
         private ShaderProgram litShader = null!;
         private Mesh cube = null!;
+        private Skybox skybox = null!;
 
         private readonly OrbitCamera camera = new(Vector3D<float>.Zero, distance: 6f, yaw: 0f, pitch: 0.3f);
 
@@ -67,6 +68,7 @@ namespace DragonHoard.Core
 
             litShader = ShaderProgram.FromResources(gl, ResourceLoader.ForGame, "Shaders/lit.vert", "Shaders/lit.frag");
             cube = new Mesh(gl, Primitives.Cube());
+            skybox = new Skybox(gl, ResourceLoader.ForGame, "Resources/Skybox/skybox.png");
         }
 
         private void OnUpdate(double deltaTime)
@@ -120,6 +122,9 @@ namespace DragonHoard.Core
 
             DrawLit(cube, Matrix4X4<float>.Identity, new Vector4D<float>(0.8f, 0.3f, 0.1f, 1f), shininess: 32f);
 
+            // az egbolt a jelenet UTAN: a melysege 1, ezert csak a szabad hatterben latszik
+            skybox.Draw(CameraMath.WithoutTranslation(view), projection);
+
             DrawDebugWindow();
 
             imGui.Render();
@@ -159,6 +164,7 @@ namespace DragonHoard.Core
         private void OnClosing()
         {
             // a GL kontextus itt meg el, ezert itt kell felszabaditani mindent, ami a GPU-n van
+            skybox.Dispose();
             cube.Dispose();
             litShader.Dispose();
             imGui.Dispose();
