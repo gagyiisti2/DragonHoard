@@ -8,7 +8,7 @@ namespace DragonHoard.Tests.Rendering
         private const float Epsilon = 1e-5f;
 
         [Fact]
-        public void Cube_Has24VerticesAnd36Indicies()
+        public void Cube_Has24VerticesAnd36Indices()
         {
             MeshData cube = Primitives.Cube();
 

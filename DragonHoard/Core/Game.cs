@@ -12,7 +12,7 @@ namespace DragonHoard.Core
 {
     /// <summary>
     /// A jatek "gerince": feliratkozik az ablak esemenyeire, es osszefogja a tobbi reszt.
-    ///   Load    - egyszer, induláskor: GL, input, eroforrasok
+    ///   Load    - egyszer, indulaskor: GL, input, eroforrasok
     ///   Update  - minden kepkockaban: jatekallapot frissitese (GL-hivas NEM lehet itt)
     ///   Render  - minden kepkockaban: rajzolas
     ///   Closing - bezaraskor: a GPU-s eroforrasok felszabaditasa, amig a GL kontextus meg el
@@ -57,7 +57,6 @@ namespace DragonHoard.Core
                 ?? throw new InvalidOperationException("No keyboard found.");
             imGui = new ImGuiController(gl, window, input);
 
-            // sotet, vorosesbarna hatter - amig nincs skybox
             gl.ClearColor(0.15f, 0.05f, 0.03f, 1f);
 
             gl.Enable(EnableCap.DepthTest);

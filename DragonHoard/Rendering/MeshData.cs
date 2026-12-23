@@ -1,8 +1,4 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Text;
-
-namespace DragonHoard.Rendering
+﻿namespace DragonHoard.Rendering
 {
     /// <summary>
     /// Egy mesh adatai a memoriaban
