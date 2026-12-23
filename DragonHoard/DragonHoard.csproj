@@ -13,4 +13,13 @@
     <PackageReference Include="Silk.NET.OpenGL.Extensions.ImGui" Version="2.23.0" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- minden shader es eroforras beagyazva; nev: DragonHoard.<mappa>.<fajl> -->
+    <EmbeddedResource Include="Shaders\**\*;Resources\**\*" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="DragonHoard.Tests" />
+  </ItemGroup>
+
 </Project>
