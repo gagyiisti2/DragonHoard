@@ -68,6 +68,58 @@ namespace DragonHoard.Tests.Rendering
 
         }
 
+        [Fact]
+        public void Plane_HasFourVerticesAndTwoTriangles()
+        {
+            MeshData plane = Primitives.Plane(10f, 2f);
+
+            Assert.Equal(4, plane.VertexCount);
+            Assert.Equal(6, plane.Indices.Length);
+        }
+
+        [Fact]
+        public void Plane_NormalsPointUp_AndWindingIsCcwFromAbove()
+        {
+            MeshData plane = Primitives.Plane(10f, 2f);
+            float[] v = plane.Vertices;
+
+            for (int i = 0; i < plane.VertexCount; i++)
+            {
+                int o = i * MeshData.FloatsPerVertex;
+                Assert.Equal(new[] { 0f, 1f, 0f }, v[(o + 3)..(o + 6)]);
+            }
+
+            // felulrol nezve CCW: a haromszog lapnormalja is felfele mutat
+            for (int t = 0; t < plane.Indices.Length; t += 3)
+            {
+                Vector3D<float> p0 = PositionOf(plane, plane.Indices[t]);
+                Vector3D<float> p1 = PositionOf(plane, plane.Indices[t + 1]);
+                Vector3D<float> p2 = PositionOf(plane, plane.Indices[t + 2]);
+
+                Assert.True(Vector3D.Cross(p1 - p0, p2 - p0).Y > 0f);
+            }
+        }
+
+        [Fact]
+        public void Plane_SpansHalfSizeAndRepeatsUv()
+        {
+            MeshData plane = Primitives.Plane(10f, 2f);
+            float[] v = plane.Vertices;
+            var xs = new List<float>(); var ys = new List<float>(); var zs = new List<float>();
+            var us = new List<float>(); var vs = new List<float>();
+
+            for (int o = 0; o < v.Length; o += MeshData.FloatsPerVertex)
+            {
+                xs.Add(v[o]); ys.Add(v[o + 1]); zs.Add(v[o + 2]);
+                us.Add(v[o + 6]); vs.Add(v[o + 7]);
+            }
+
+            Assert.Equal(-5f, xs.Min()); Assert.Equal(5f, xs.Max());
+            Assert.Equal(-5f, zs.Min()); Assert.Equal(5f, zs.Max());
+            Assert.All(ys, y => Assert.Equal(0f, y));
+            Assert.Equal(0f, us.Min()); Assert.Equal(2f, us.Max());
+            Assert.Equal(0f, vs.Min()); Assert.Equal(2f, vs.Max());
+        }
 
         /// Seged fuggvenyek:
         /// 
@@ -87,6 +139,12 @@ namespace DragonHoard.Tests.Rendering
         {
             int o = vertex * MeshData.FloatsPerVertex + 6;
             return new Vector2D<float>(data.Vertices[o], data.Vertices[o + 1]);
+        }
+
+        private static Vector3D<float> PositionOf(MeshData mesh, uint index)
+        {
+            int o = (int)index * MeshData.FloatsPerVertex;
+            return new(mesh.Vertices[o], mesh.Vertices[o + 1], mesh.Vertices[o + 2]);
         }
 
     }

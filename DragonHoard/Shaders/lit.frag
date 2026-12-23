@@ -28,6 +28,8 @@ void main()
     }
 
     vec3 norm = normalize(fNormal);
+    if (!gl_FrontFacing)
+        norm = -norm;
     vec3 lightDir = normalize(uLightPos - fWorldPos);
     vec3 viewDir = normalize(uViewPos - fWorldPos);
 

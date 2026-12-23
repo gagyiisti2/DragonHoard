@@ -7,6 +7,7 @@ using Silk.NET.Maths;
 using Silk.NET.OpenGL;
 using Silk.NET.OpenGL.Extensions.ImGui;
 using Silk.NET.Windowing;
+using Texture = DragonHoard.Rendering.Texture;
 
 namespace DragonHoard.Core
 {
@@ -24,6 +25,7 @@ namespace DragonHoard.Core
         private const float FarPlane = 1000f;
 
         private const float CameraRotationSpeed = MathF.PI / 2f; // 90 fok masodpercenkent
+        private const float DragonWingspan = 6f;
 
         private readonly IWindow window;
 
@@ -33,11 +35,11 @@ namespace DragonHoard.Core
         private ImGuiController imGui = null!;
 
         private ShaderProgram litShader = null!;
-        private Mesh cube = null!;
+        private Mesh ground = null!;
+        private Mesh dragon = null!;
+        private Texture dragonTexture = null!;
         private Skybox skybox = null!;
-
-        private readonly OrbitCamera camera = new(Vector3D<float>.Zero, distance: 6f, yaw: 0f, pitch: 0.3f);
-
+        private readonly OrbitCamera camera = new OrbitCamera(new Vector3D<float>(0f, 3f, 0f), distance: 12f, yaw: 0f, pitch: 0.3f);
         public Game(IWindow window)
         {
             this.window = window;
@@ -66,9 +68,15 @@ namespace DragonHoard.Core
             gl.CullFace(TriangleFace.Back);
 
             litShader = ShaderProgram.FromResources(gl, ResourceLoader.ForGame, "Shaders/lit.vert", "Shaders/lit.frag");
-            cube = new Mesh(gl, Primitives.Cube());
+            ground = new Mesh(gl, Primitives.Plane(400f, 40f));
+
+            MeshData dragonData = ColladaReader.Read(
+                ResourceLoader.ForGame.ReadText("Resources/Models/dragon.dae"), texcoordSet: 1);
+            dragon = new Mesh(gl, MeshTools.Normalize(dragonData, DragonWingspan));
+            dragonTexture = Texture.FromResource(gl, ResourceLoader.ForGame, "Resources/Textures/dragon.jpg");
             skybox = new Skybox(gl, ResourceLoader.ForGame, "Resources/Skybox/skybox.png");
         }
+
 
         private void OnUpdate(double deltaTime)
         {
@@ -115,12 +123,17 @@ namespace DragonHoard.Core
             litShader.Use();
             litShader.SetUniform("uView", view);
             litShader.SetUniform("uProjection", projection);
-            litShader.SetUniform("uLightPos", new Vector3D<float>(5f, 10f, 5f));
+            litShader.SetUniform("uLightPos", new Vector3D<float>(200f, 300f, 100f));
             litShader.SetUniform("uLightColor", new Vector3D<float>(1f, 1f, 1f));
             litShader.SetUniform("uViewPos", camera.Position);
+            
+            DrawLit(ground, Matrix4X4<float>.Identity, new Vector4D<float>(0.25f, 0.12f, 0.08f, 1f), shininess: 8f);
 
-            DrawLit(cube, Matrix4X4<float>.Identity, new Vector4D<float>(0.8f, 0.3f, 0.1f, 1f), shininess: 32f);
-
+            // a szarnyhartya egyoldalu: hatlap-eldobassal az egyik oldalrol eltunne
+            gl.Disable(EnableCap.CullFace);
+            DrawLit(dragon, Matrix4X4.CreateTranslation(0f, 3f, 0f), new Vector4D<float>(1f, 1f, 1f, 1f),
+                shininess: 16f, texture: dragonTexture);
+            gl.Enable(EnableCap.CullFace);
             // az egbolt a jelenet UTAN: a melysege 1, ezert csak a szabad hatterben latszik
             skybox.Draw(CameraMath.WithoutTranslation(view), projection);
 
@@ -131,14 +144,26 @@ namespace DragonHoard.Core
 
         /// <summary>
         /// Egy objektum kirajzolasa a lit shaderrel (a Use() es a kozos uniformok mar be vannak allitva).
+        /// Texturanal a color szorzokent hat, ezert texturas objektumnal feher a szokasos.
         /// </summary>
-        private void DrawLit(Mesh mesh, Matrix4X4<float> model, Vector4D<float> color, float shininess)
+        private void DrawLit(Mesh mesh, Matrix4X4<float> model, Vector4D<float> color, float shininess,
+            Texture? texture = null)
         {
             litShader.SetUniform("uModel", model);
             litShader.SetUniform("uNormal", Transforms.NormalMatrix(model));
             litShader.SetUniform("uColor", color);
-            litShader.SetUniform("uHasTexture", 0);
             litShader.SetUniform("uShininess", shininess);
+
+            if (texture is not null)
+            {
+                texture.Bind(TextureUnit.Texture0);
+                litShader.SetUniform("uTexture", 0);   // a sampler a 0-s texturaegysegbol olvas
+                litShader.SetUniform("uHasTexture", 1);
+            }
+            else
+            {
+                litShader.SetUniform("uHasTexture", 0);
+            }
 
             mesh.Draw();
         }
@@ -164,7 +189,9 @@ namespace DragonHoard.Core
         {
             // a GL kontextus itt meg el, ezert itt kell felszabaditani mindent, ami a GPU-n van
             skybox.Dispose();
-            cube.Dispose();
+            dragon.Dispose();
+            ground.Dispose();
+            dragonTexture.Dispose();
             litShader.Dispose();
             imGui.Dispose();
             input.Dispose();
