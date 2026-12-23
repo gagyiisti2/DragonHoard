@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Z_UP, egy haromszog triangles-ben, uv nelkul, controlleren (skin) keresztul.
+     A bind shape z-ben +5-tel tol; a JOINT eltolasa semmire sem hathat. -->
+<COLLADA xmlns="http://www.collada.org/2005/11/COLLADASchema" version="1.4.1">
+  <asset><up_axis>Z_UP</up_axis></asset>
+  <library_geometries>
+    <geometry id="tri-mesh"><mesh>
+      <source id="tri-pos"><float_array id="tri-pos-a" count="9">0 0 0  1 0 0  0 1 0</float_array>
+        <technique_common><accessor source="#tri-pos-a" count="3" stride="3"/></technique_common></source>
+      <source id="tri-nrm"><float_array id="tri-nrm-a" count="3">0 0 1</float_array>
+        <technique_common><accessor source="#tri-nrm-a" count="1" stride="3"/></technique_common></source>
+      <vertices id="tri-vtx"><input semantic="POSITION" source="#tri-pos"/></vertices>
+      <triangles count="1">
+        <input semantic="VERTEX" source="#tri-vtx" offset="0"/>
+        <input semantic="NORMAL" source="#tri-nrm" offset="1"/>
+        <p>0 0  1 0  2 0</p>
+      </triangles>
+    </mesh></geometry>
+  </library_geometries>
+  <library_controllers>
+    <controller id="body-skin"><skin source="#tri-mesh">
+      <bind_shape_matrix>1 0 0 0  0 1 0 0  0 0 1 5  0 0 0 1</bind_shape_matrix>
+    </skin></controller>
+  </library_controllers>
+  <library_visual_scenes>
+    <visual_scene id="Scene">
+      <node id="Armature" type="NODE"><node id="Bone" type="JOINT"><translate>0 0 100</translate></node></node>
+      <node id="Body" type="NODE"><instance_controller url="#body-skin"/></node>
+    </visual_scene>
+  </library_visual_scenes>
+  <scene><instance_visual_scene url="#Scene"/></scene>
+</COLLADA>

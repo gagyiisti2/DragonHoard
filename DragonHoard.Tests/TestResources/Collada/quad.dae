@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Y_UP, egy negyszog polylistben ket uv-keszlettel, egy lines elemmel (ki kell maradnia),
+     es egy eltolt + elforgatott csomoponttal (translate 10, utana rotate Z 90). -->
+<COLLADA xmlns="http://www.collada.org/2005/11/COLLADASchema" version="1.4.1">
+  <asset><up_axis>Y_UP</up_axis></asset>
+  <library_geometries>
+    <geometry id="quad-mesh"><mesh>
+      <source id="quad-pos"><float_array id="quad-pos-a" count="12">0 0 0  1 0 0  1 1 0  0 1 0</float_array>
+        <technique_common><accessor source="#quad-pos-a" count="4" stride="3"/></technique_common></source>
+      <source id="quad-nrm"><float_array id="quad-nrm-a" count="3">0 0 1</float_array>
+        <technique_common><accessor source="#quad-nrm-a" count="1" stride="3"/></technique_common></source>
+      <source id="quad-uv0"><float_array id="quad-uv0-a" count="8">0 0  1 0  1 1  0 1</float_array>
+        <technique_common><accessor source="#quad-uv0-a" count="4" stride="2"/></technique_common></source>
+      <source id="quad-uv1"><float_array id="quad-uv1-a" count="8">0 0  0.5 0  0.5 0.25  0 0.25</float_array>
+        <technique_common><accessor source="#quad-uv1-a" count="4" stride="2"/></technique_common></source>
+      <vertices id="quad-vtx"><input semantic="POSITION" source="#quad-pos"/></vertices>
+      <lines count="1"><input semantic="VERTEX" source="#quad-vtx" offset="0"/><p>0 2</p></lines>
+      <polylist count="1">
+        <input semantic="VERTEX" source="#quad-vtx" offset="0"/>
+        <input semantic="NORMAL" source="#quad-nrm" offset="1"/>
+        <input semantic="TEXCOORD" source="#quad-uv0" offset="2" set="0"/>
+        <input semantic="TEXCOORD" source="#quad-uv1" offset="2" set="1"/>
+        <vcount>4</vcount>
+        <p>0 0 0  1 0 1  2 0 2  3 0 3</p>
+      </polylist>
+    </mesh></geometry>
+  </library_geometries>
+  <library_visual_scenes>
+    <visual_scene id="Scene">
+      <node id="QuadNode"><translate>10 0 0</translate><rotate>0 0 1 90</rotate><instance_geometry url="#quad-mesh"/></node>
+    </visual_scene>
+  </library_visual_scenes>
+  <scene><instance_visual_scene url="#Scene"/></scene>
+</COLLADA>
