@@ -43,9 +43,9 @@ namespace DragonHoard.Rendering
             indices.AddRange([first, first + 1, first + 2, first, first + 2, first + 3]);
         }
 
-        private static void AddVertex(List<float> verticies, Vector3D<float> position, Vector3D<float> normal, float u, float v)
+        private static void AddVertex(List<float> vertices, Vector3D<float> position, Vector3D<float> normal, float u, float v)
         {
-            verticies.AddRange([position.X, position.Y, position.Z, normal.X, normal.Y, normal.Z, u, v]);
+            vertices.AddRange([position.X, position.Y, position.Z, normal.X, normal.Y, normal.Z, u, v]);
         }
 
         /// <summary>

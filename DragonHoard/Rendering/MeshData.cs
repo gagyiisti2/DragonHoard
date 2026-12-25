@@ -2,7 +2,7 @@
 {
     /// <summary>
     /// Egy mesh adatai a memoriaban
-    /// Csucsonkent 8 float: 3 pozicio, 3 normal poz, 2 textura koordinata
+    /// Csucsonkent 8 float: 3 pozicio, 3 normal, 2 textura-koordinata
     /// </summary>
     internal sealed record MeshData(float[] Vertices, uint[] Indices)
     {

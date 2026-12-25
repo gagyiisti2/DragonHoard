@@ -4,7 +4,7 @@ namespace DragonHoard.Rendering.Cameras
 {
     /// <summary>
     /// Minden kamera kozos felulete: honnan nez (a fenyszamitashoz kell) es a nezetmatrix.
-    /// A 2. fazisban ide jonnek a sarkanyt koveto kamerak is.
+    /// Megvalositja: ThirdPersonCamera es FirstPersonCamera (a jatekban, C-vel valthato), OrbitCamera (tesztelt, tartalek).
     /// </summary>
     internal interface ICamera
     {
