@@ -53,6 +53,16 @@ namespace DragonHoard.Tests.Gameplay
         }
 
         [Fact]
+        public void LavaBomb_IsBiggerThanFireballs()
+        {
+            var bomb = new Projectile(ProjectileKind.LavaBomb, Vector3D<float>.Zero, Vector3D<float>.Zero);
+            var fireball = new Projectile(ProjectileKind.Fireball, Vector3D<float>.Zero, Vector3D<float>.Zero);
+
+            Assert.Equal(2.5f, bomb.Radius);
+            Assert.Equal(1.5f, fireball.Radius);
+        }
+
+        [Fact]
         public void LavaBomb_FallsUnderGravity()
         {
             var bomb = new Projectile(ProjectileKind.LavaBomb, new(0f, 50f, 0f), new(0f, 30f, 0f));

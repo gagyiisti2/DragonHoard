@@ -46,7 +46,7 @@ namespace DragonHoard.Core
         private const int FireSheetFrames = 25;
         private const float FireSheetFps = 24f;
         private const float FireballSpriteSize = 3f;
-        private const float BombGlowSize = 5f;
+        private const float BombGlowSize = 8f;
         private static readonly Vector4D<float> BombGlowColor = new(1f, 0.6f, 0.3f, 0.7f);
         private static readonly Vector4D<float> EnemyFireTint = new(0.7f, 0.4f, 1f, 1f);   // lila lang: az ellenseg tuze
 
@@ -157,7 +157,7 @@ namespace DragonHoard.Core
             lavaDiskMesh = new Mesh(gl, Primitives.Disk(1f, 32, 1f));       // egysegsugaru, rajzolaskor meretezve
             coinMesh = new Mesh(gl, Primitives.Cylinder(1f, 0.15f, 24));
             orbMesh = new Mesh(gl, Primitives.Sphere(1.2f, 24, 16));
-            bombMesh = new Mesh(gl, Primitives.Sphere(1.5f, 16, 12));
+            bombMesh = new Mesh(gl, Primitives.Sphere(2.5f, 16, 12));   // a talalati sugarral egyezik
 
             groundTexture = Texture.FromResource(gl, ResourceLoader.ForGame, "Resources/Textures/ground.jpg");
             rockTexture = Texture.FromResource(gl, ResourceLoader.ForGame, "Resources/Textures/rock.jpg");
@@ -225,7 +225,7 @@ namespace DragonHoard.Core
                     projectiles.Add(shot);
             }
 
-            projectiles.AddRange(launcher.Update(dt));
+            projectiles.AddRange(launcher.Update(dt, dragonTransform.Position));
             foreach (Projectile projectile in projectiles)
                 projectile.Update(dt, layout);
 

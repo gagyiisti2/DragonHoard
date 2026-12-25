@@ -34,7 +34,8 @@ namespace DragonHoard.Gameplay
         /// <summary>A talalatkor a CombatSystem allitja hamisra.</summary>
         public bool IsAlive { get; set; } = true;
 
-        public float Radius => 1.5f;
+        /// <summary>A lavabomba nagyobb (konnyebben talal), a tuzlabdak kisebbek.</summary>
+        public float Radius => Kind == ProjectileKind.LavaBomb ? 2.5f : 1.5f;
 
         /// <summary>Tuzlabda a lovo sarkany feje elott, a nezesi iranyaba.</summary>
         public static Projectile Fireball(Transform shooter)
