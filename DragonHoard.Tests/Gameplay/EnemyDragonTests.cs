@@ -127,6 +127,43 @@ namespace DragonHoard.Tests.Gameplay
         }
 
         [Fact]
+        public void TryShoot_OnlyWhileChasingInRange()
+        {
+            var enemy = new EnemyDragon(Home, startAngle: 0f);
+            Assert.Null(enemy.TryShoot(FarPlayer)); // korozik, nem lo
+
+            // a jatekos 28 egysegre: eszreveszi (35) es lotavon belul van (30)
+            var player = new Vector3D<float>(0f, 20f, 40f);
+            enemy.Update(0.1f, player);
+            Assert.Equal(EnemyState.Chase, enemy.State);
+            Assert.Null(enemy.TryShoot(player)); // az elso loves elott var
+
+            Run(enemy, player, steps: 11);
+            Projectile? shot = enemy.TryShoot(player);
+
+            Assert.NotNull(shot);
+            Assert.Equal(ProjectileKind.EnemyFireball, shot!.Kind);
+            Vector3D<float> expectedDirection = Vector3D.Normalize(player - enemy.Transform.Position);
+            Assert.True((Vector3D.Normalize(shot.Velocity) - expectedDirection).Length < 0.01f);
+            Assert.True(MathF.Abs(shot.Velocity.Length - Projectile.EnemyFireballSpeed) < Epsilon);
+        }
+
+        [Fact]
+        public void TryShoot_RespectsCooldown()
+        {
+            var enemy = new EnemyDragon(Home, startAngle: 0f);
+            var player = new Vector3D<float>(0f, 20f, 30f);
+            enemy.Update(0.1f, player);
+            Run(enemy, player, steps: 11);
+            Assert.NotNull(enemy.TryShoot(player));
+
+            Assert.Null(enemy.TryShoot(player));
+
+            Run(enemy, player, steps: 26);
+            Assert.NotNull(enemy.TryShoot(player));
+        }
+
+        [Fact]
         public void TryHit_RespectsCooldown()
         {
             var enemy = new EnemyDragon(Home, startAngle: 0f);

@@ -11,6 +11,7 @@ namespace DragonHoard.Gameplay
         public const float LavaBombDamage = 25f;
         public const float ContactDamage = 20f;
         public const float EnemyRadius = 2.5f;
+        public const float EnemyFireballDamage = 15f;
 
         /// <summary>Tuzlabda a sarkany feje elott, ha van energia (egy energiaba kerul).</summary>
         public static bool TryBreatheFire(Transform dragon, GameState state, List<Projectile> projectiles)
@@ -41,6 +42,15 @@ namespace DragonHoard.Gameplay
                         // 1. tuzlabda -> ellenseg
                         if (StunFirstEnemyHit(projectile, enemies))
                             projectile.IsAlive = false;
+                    }
+                    else if (projectile.Kind == ProjectileKind.EnemyFireball)
+                    {
+                        // 1b. ellenseges tuzlabda -> jatekos (a tobbi ellenseget nem talalja el)
+                        if (Collision.SpheresOverlap(projectile.Position, projectile.Radius, playerPosition, PickupSystem.DragonRadius))
+                        {
+                            state.TakeDamage(EnemyFireballDamage);
+                            projectile.IsAlive = false;
+                        }
                     }
                     else
                     {

@@ -28,6 +28,10 @@ namespace DragonHoard.Gameplay
         public const float MaxPitch = MathF.PI / 3f;
         public const float StunSpinRate = 6f;       // rad / s porges kiutve
         public const float Scale = 0.8f;            // kicsit kisebb a jatekos sarkanyanal
+        public const float ShootRange = 30f;        // ennyire a jatekostol mar tuzet okad
+        public const float ShootCooldown = 2.5f;    // ket loves kozti ido
+        public const float FirstShotDelay = 1f;     // az uldozes kezdete utan ennyit var az elso lovessel
+        public const float ShotSpawnDistance = 2f;  // a tuzlabda ennyivel a sarkany elott indul
 
         private const float ArriveDistance = 0.5f;  // ennyire a korpalyatol mar "visszaert"
 
@@ -35,6 +39,7 @@ namespace DragonHoard.Gameplay
         private float patrolAngle;
         private float stunTimer;
         private float hitCooldown;
+        private float shootCooldown;
 
         public EnemyDragon(Vector3D<float> home, float startAngle)
         {
@@ -55,6 +60,7 @@ namespace DragonHoard.Gameplay
         public void Update(float dt, Vector3D<float> playerPosition)
         {
             hitCooldown = MathF.Max(0f, hitCooldown - dt);
+            shootCooldown = MathF.Max(0f, shootCooldown - dt);
 
             UpdateState(dt, playerPosition);
 
@@ -108,6 +114,28 @@ namespace DragonHoard.Gameplay
             return true;
         }
 
+        /// <summary>
+        /// Tuzlabda a jatekos fele, ha uldoz, eleg kozel van, es lejart a cooldown; kulonben null.
+        /// Ha a jatekos pontosan a helyen van (nincs irany), a sajat elore iranyaba lo.
+        /// </summary>
+        public Projectile? TryShoot(Vector3D<float> playerPosition)
+        {
+            if (State != EnemyState.Chase || shootCooldown > 0f)
+                return null;
+
+            Vector3D<float> toPlayer = playerPosition - Transform.Position;
+            float distance = toPlayer.Length;
+            if (distance > ShootRange)
+                return null;
+
+            Vector3D<float> direction = distance > 0.01f ? toPlayer * (1f / distance) : Transform.Forward;
+            shootCooldown = ShootCooldown;
+
+            return new Projectile(ProjectileKind.EnemyFireball,
+                Transform.Position + direction * ShotSpawnDistance,
+                direction * Projectile.EnemyFireballSpeed);
+        }
+
         /// <summary>Vissza a korpalya kezdopontjara, Patrol allapotba.</summary>
         public void Reset()
         {
@@ -115,6 +143,7 @@ namespace DragonHoard.Gameplay
             patrolAngle = startAngle;
             stunTimer = 0f;
             hitCooldown = 0f;
+            shootCooldown = 0f;
             Transform.Roll = 0f;
             PlaceOnPatrolCircle();
         }
@@ -143,7 +172,11 @@ namespace DragonHoard.Gameplay
                     bool playerNear = (playerPosition - Transform.Position).Length <= DetectRange;
                     bool playerInTerritory = (playerPosition - Home).Length <= LeashRange;
                     if (playerNear && playerInTerritory)
+                    {
                         State = EnemyState.Chase;
+                        // ne lojon azonnal, ahogy eszrevesz: legyen ido reagalni
+                        shootCooldown = FirstShotDelay;
+                    }
                     break;
             }
         }

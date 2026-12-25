@@ -39,6 +39,20 @@ namespace DragonHoard.Tests.Gameplay
         }
 
         [Fact]
+        public void EnemyFireball_FliesStraightAndExpiresAfterThreeSeconds()
+        {
+            var fireball = new Projectile(ProjectileKind.EnemyFireball, new(0f, 10f, 0f), new(0f, 0f, 30f));
+
+            fireball.Update(0.5f, Layout);
+            AssertClose(new(0f, 10f, 15f), fireball.Position);
+            Assert.True(fireball.IsAlive);
+
+            for (int i = 0; i < 26; i++)
+                fireball.Update(0.1f, Layout);
+            Assert.False(fireball.IsAlive);
+        }
+
+        [Fact]
         public void LavaBomb_FallsUnderGravity()
         {
             var bomb = new Projectile(ProjectileKind.LavaBomb, new(0f, 50f, 0f), new(0f, 30f, 0f));

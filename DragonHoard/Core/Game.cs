@@ -48,6 +48,7 @@ namespace DragonHoard.Core
         private const float FireballSpriteSize = 3f;
         private const float BombGlowSize = 5f;
         private static readonly Vector4D<float> BombGlowColor = new(1f, 0.6f, 0.3f, 0.7f);
+        private static readonly Vector4D<float> EnemyFireTint = new(0.7f, 0.4f, 1f, 1f);   // lila lang: az ellenseg tuze
 
         private readonly IWindow window;
 
@@ -218,6 +219,10 @@ namespace DragonHoard.Core
                 enemy.Update(dt, dragonTransform.Position);
                 // az ellenseg se repuljon vulkanba vagy a palyan kivulre
                 enemy.Transform.Position = WorldBounds.Clamp(enemy.Transform.Position, layout);
+
+                // uldozes kozben tuzet okad a jatekosra (a jatek vege utan mar nem)
+                if (state.Status == GameStatus.Playing && enemy.TryShoot(dragonTransform.Position) is Projectile shot)
+                    projectiles.Add(shot);
             }
 
             projectiles.AddRange(launcher.Update(dt));
@@ -425,10 +430,11 @@ namespace DragonHoard.Core
 
             foreach (Projectile projectile in projectiles)
             {
-                if (projectile.Kind == ProjectileKind.Fireball)
+                if (projectile.Kind is ProjectileKind.Fireball or ProjectileKind.EnemyFireball)
                 {
                     int frame = SpriteSheet.FrameAt(projectile.Age, FireSheetFps, FireSheetFrames);
-                    spriteRenderer.Draw(fireSheetTexture, projectile.Position, FireballSpriteSize, frame, FireSheetGrid, White);
+                    Vector4D<float> tint = projectile.Kind == ProjectileKind.Fireball ? White : EnemyFireTint;
+                    spriteRenderer.Draw(fireSheetTexture, projectile.Position, FireballSpriteSize, frame, FireSheetGrid, tint);
                 }
                 else
                 {

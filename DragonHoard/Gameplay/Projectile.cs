@@ -6,6 +6,7 @@ namespace DragonHoard.Gameplay
     {
         Fireball,   // a jatekos tuzlabdaja: egyenesen repul
         LavaBomb,   // a vulkan bombaja: ivben esik (gravitacio)
+        EnemyFireball, // az ellenseges sarkany tuzlabdaja: egyenesen repul, lassabb, a jatekost sebzi
     }
 
     /// <summary>
@@ -19,6 +20,8 @@ namespace DragonHoard.Gameplay
         public const float FireballSpawnDistance = 3f;   // ennyivel a sarkany elott indul (a fejenel)
         public const float BombGravity = 20f;
         public const float BombLifetime = 10f;
+        public const float EnemyFireballSpeed = 30f;      // lassabb a jatekos tuzlabdajanal: ki lehet terni elole
+        public const float EnemyFireballLifetime = 3f;
 
         public ProjectileKind Kind { get; } = kind;
 
@@ -44,7 +47,12 @@ namespace DragonHoard.Gameplay
 
         private float Gravity => Kind == ProjectileKind.LavaBomb ? BombGravity : 0f;
 
-        private float Lifetime => Kind == ProjectileKind.Fireball ? FireballLifetime : BombLifetime;
+        private float Lifetime => Kind switch
+        {
+            ProjectileKind.Fireball => FireballLifetime,
+            ProjectileKind.EnemyFireball => EnemyFireballLifetime,
+            _ => BombLifetime,
+        };
 
         public void Update(float dt, WorldLayout layout)
         {

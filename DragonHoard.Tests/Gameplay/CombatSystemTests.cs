@@ -67,6 +67,31 @@ namespace DragonHoard.Tests.Gameplay
         }
 
         [Fact]
+        public void EnemyFireball_HitsPlayer_Damages()
+        {
+            var state = new GameState();
+            var projectiles = new List<Projectile> { At(ProjectileKind.EnemyFireball, FarPlayer) };
+
+            CombatSystem.Resolve(FarPlayer, Array.Empty<EnemyDragon>(), projectiles, state);
+
+            Assert.Equal(85f, state.Health);
+            Assert.Empty(projectiles);
+        }
+
+        [Fact]
+        public void EnemyFireball_PassesThroughEnemies()
+        {
+            var state = new GameState();
+            EnemyDragon enemy = NewEnemy();
+            var projectiles = new List<Projectile> { At(ProjectileKind.EnemyFireball, enemy.Transform.Position) };
+
+            CombatSystem.Resolve(FarPlayer, new[] { enemy }, projectiles, state);
+
+            Assert.Equal(EnemyState.Patrol, enemy.State);
+            Assert.Single(projectiles);
+        }
+
+        [Fact]
         public void EnemyContact_DamagesOncePerCooldown()
         {
             var state = new GameState();
