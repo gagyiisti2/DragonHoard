@@ -68,6 +68,16 @@ namespace DragonHoard.Gameplay
             Energy = Math.Min(Energy + 1, MaxEnergy);
         }
 
+        /// <summary>Egy energia elhasznalasa (tuzokadas); csak ha van energia es a jatek fut.</summary>
+        public bool TryUseEnergy()
+        {
+            if (Status != GameStatus.Playing || Energy <= 0)
+                return false;
+
+            Energy--;
+            return true;
+        }
+
         /// <summary>Sebzes; 0 eleteronel a jatek elveszett. Nem pozitiv ertek nem csinal semmit.</summary>
         public void TakeDamage(float amount)
         {

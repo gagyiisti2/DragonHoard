@@ -89,6 +89,19 @@ namespace DragonHoard.Tests.Gameplay
         }
 
         [Fact]
+        public void TryUseEnergy_NeedsEnergy()
+        {
+            var state = new GameState();
+
+            Assert.False(state.TryUseEnergy());
+            Assert.Equal(0, state.Energy);
+
+            state.CollectEnergy();
+            Assert.True(state.TryUseEnergy());
+            Assert.Equal(0, state.Energy);
+        }
+
+        [Fact]
         public void FinishedGame_IsFrozen()
         {
             GameState state = WonGame();
