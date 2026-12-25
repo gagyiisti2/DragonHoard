@@ -26,6 +26,14 @@ namespace DragonHoard.Core
         private const float FarPlane = 1000f;
 
         private const float DragonWingspan = 6f;
+        private const int WorldSeed = 2026;
+
+        // a ko textura kekesszurke; ezzel a szorzoval melegebb, vulkanikusabb arnyalatot kap
+        private static readonly Vector4D<float> RockTint = new(1f, 0.82f, 0.7f, 1f);
+        private static readonly Vector4D<float> GoldColor = new(1f, 0.78f, 0.2f, 1f);
+        private static readonly Vector4D<float> LavaColor = new(1f, 0.55f, 0.2f, 1f);
+        private static readonly Vector4D<float> EnergyColor = new(0.35f, 0.85f, 1f, 1f);
+        private static readonly Vector2D<float> LavaFlow = new(0.02f, 0.01f);
 
         private readonly IWindow window;
 
@@ -35,10 +43,25 @@ namespace DragonHoard.Core
         private ImGuiController imGui = null!;
 
         private ShaderProgram litShader = null!;
+        private ShaderProgram glowShader = null!;
         private Mesh ground = null!;
         private Mesh dragon = null!;
+        private Mesh volcanoMesh = null!;
+        private Mesh lavaDiskMesh = null!;
+        private Mesh coinMesh = null!;
+        private Mesh orbMesh = null!;
         private Texture dragonTexture = null!;
+        private Texture groundTexture = null!;
+        private Texture rockTexture = null!;
+        private Texture lavaTexture = null!;
         private Skybox skybox = null!;
+
+        // a palya: rogzitett vulkanok es lavafoltok, seed alapjan elhelyezett ermek es gombok
+        private readonly WorldLayout layout = WorldLayout.Create(WorldSeed);
+        private readonly List<Collectible> collectibles = new();
+
+        // a jatek kezdete ota eltelt ido (a lebegeshez, forgashoz es a lava folyasahoz)
+        private float time;
 
         // a jatekos sarkanya: a helye/iranya es a repulesmodell (tisztan szamolo resz, GL nelkul)
         private readonly Transform dragonTransform = new() { Position = new Vector3D<float>(0f, 10f, 0f) };
@@ -52,6 +75,9 @@ namespace DragonHoard.Core
         public Game(IWindow window)
         {
             this.window = window;
+
+            collectibles.AddRange(layout.GoldPositions.Select(p => new Collectible(CollectibleKind.Gold, p)));
+            collectibles.AddRange(layout.EnergyPositions.Select(p => new Collectible(CollectibleKind.Energy, p)));
 
             window.Load += OnLoad;
             window.Update += OnUpdate;
@@ -81,7 +107,18 @@ namespace DragonHoard.Core
             gl.CullFace(TriangleFace.Back);
 
             litShader = ShaderProgram.FromResources(gl, ResourceLoader.ForGame, "Shaders/lit.vert", "Shaders/lit.frag");
-            ground = new Mesh(gl, Primitives.Plane(400f, 40f));
+            glowShader = ShaderProgram.FromResources(gl, ResourceLoader.ForGame, "Shaders/lit.vert", "Shaders/glow.frag");
+
+            // a talaj szele 1000 egysegre van, a tavolsik mogott: nem latszik, hol er veget
+            ground = new Mesh(gl, Primitives.Plane(2000f, 200f));
+            volcanoMesh = new Mesh(gl, Primitives.Frustum(30f, 8f, 35f, 32, 4f));
+            lavaDiskMesh = new Mesh(gl, Primitives.Disk(1f, 32, 1f));       // egysegsugaru, rajzolaskor meretezve
+            coinMesh = new Mesh(gl, Primitives.Cylinder(1f, 0.15f, 24));
+            orbMesh = new Mesh(gl, Primitives.Sphere(1.2f, 24, 16));
+
+            groundTexture = Texture.FromResource(gl, ResourceLoader.ForGame, "Resources/Textures/ground.jpg");
+            rockTexture = Texture.FromResource(gl, ResourceLoader.ForGame, "Resources/Textures/rock.jpg");
+            lavaTexture = Texture.FromResource(gl, ResourceLoader.ForGame, "Resources/Textures/lava.jpg");
 
             MeshData dragonData = ColladaReader.Read(
                 ResourceLoader.ForGame.ReadText("Resources/Models/dragon.dae"), texcoordSet: 1);
@@ -97,6 +134,7 @@ namespace DragonHoard.Core
         private void OnUpdate(double deltaTime)
         {
             float dt = (float)deltaTime;
+            time += dt;
 
             flight.Update(dragonTransform, ReadFlightInput(), dt);
 
@@ -160,7 +198,7 @@ namespace DragonHoard.Core
             litShader.SetUniform("uLightColor", new Vector3D<float>(1f, 1f, 1f));
             litShader.SetUniform("uViewPos", camera.Position);
 
-            DrawLit(ground, Matrix4X4<float>.Identity, new Vector4D<float>(0.25f, 0.12f, 0.08f, 1f), shininess: 8f);
+            DrawWorld();
 
             // a szarnyhartya egyoldalu: hatlap-eldobassal az egyik oldalrol eltunne
             gl.Disable(EnableCap.CullFace);
@@ -168,12 +206,99 @@ namespace DragonHoard.Core
                 shininess: 16f, texture: dragonTexture);
             gl.Enable(EnableCap.CullFace);
 
+            DrawGlowingObjects(view, projection);
+
             // az egbolt a jelenet UTAN: a melysege 1, ezert csak a szabad hatterben latszik
             skybox.Draw(CameraMath.WithoutTranslation(view), projection);
 
             DrawDebugWindow();
 
             imGui.Render();
+        }
+
+        /// <summary>A megvilagitott vilag: talaj, vulkanok, aranyermek (a lit shader mar be van allitva).</summary>
+        private void DrawWorld()
+        {
+            DrawLit(ground, Matrix4X4<float>.Identity, RockTint, shininess: 4f, texture: groundTexture);
+
+            foreach (VolcanoSite volcano in layout.Volcanoes)
+                DrawLit(volcanoMesh, Matrix4X4.CreateTranslation(volcano.Position), RockTint, shininess: 4f, texture: rockTexture);
+
+            foreach (Collectible coin in collectibles)
+            {
+                if (coin.IsCollected || coin.Kind != CollectibleKind.Gold)
+                    continue;
+
+                // a henger tengelye Y: elobb felallitjuk (X korul 90 fok), aztan a fuggoleges tengely korul forog
+                Matrix4X4<float> model = Matrix4X4.CreateRotationX(MathF.PI / 2f)
+                    * Matrix4X4.CreateRotationY(coin.SpinAngle(time))
+                    * Matrix4X4.CreateTranslation(coin.Position(time));
+                DrawLit(coinMesh, model, GoldColor, shininess: 64f);
+            }
+        }
+
+        /// <summary>Az onvilagito objektumok a glow shaderrel: lavafoltok, kraterek, energiagombok.</summary>
+        private void DrawGlowingObjects(Matrix4X4<float> view, Matrix4X4<float> projection)
+        {
+            glowShader.Use();
+            glowShader.SetUniform("uView", view);
+            glowShader.SetUniform("uProjection", projection);
+            glowShader.SetUniform("uTime", time);
+
+            // a lava a talaj (vagy a krater) sikjaban van: a polygon offset kozelebb tolja a melysegben,
+            // hogy tavolrol se villodzzon a talajjal (z-fighting)
+            gl.Enable(EnableCap.PolygonOffsetFill);
+            gl.PolygonOffset(-2f, -2f);
+
+            foreach (LavaArea pool in layout.LavaPools)
+            {
+                Matrix4X4<float> model = Matrix4X4.CreateScale(pool.Radius)
+                    * Matrix4X4.CreateTranslation(pool.Center + new Vector3D<float>(0f, 0.05f, 0f));
+                DrawGlow(lavaDiskMesh, model, LavaColor, pulse: 0.15f, lavaTexture, LavaFlow);
+            }
+
+            foreach (VolcanoSite volcano in layout.Volcanoes)
+            {
+                Matrix4X4<float> model = Matrix4X4.CreateScale(volcano.CraterRadius)
+                    * Matrix4X4.CreateTranslation(volcano.Position + new Vector3D<float>(0f, volcano.Height + 0.02f, 0f));
+                DrawGlow(lavaDiskMesh, model, LavaColor, pulse: 0.15f, lavaTexture, LavaFlow);
+            }
+
+            gl.Disable(EnableCap.PolygonOffsetFill);
+
+            foreach (Collectible orb in collectibles)
+            {
+                if (orb.IsCollected || orb.Kind != CollectibleKind.Energy)
+                    continue;
+
+                DrawGlow(orbMesh, Matrix4X4.CreateTranslation(orb.Position(time)), EnergyColor, pulse: 0.3f);
+            }
+        }
+
+        /// <summary>
+        /// Egy objektum a glow shaderrel. Az uNormal-t es az uViewPos-t szandekosan nem allitja:
+        /// a glow.frag nem hasznalja oket, ezert a linker kidobhatja, es a SetUniform hibat jelezne.
+        /// </summary>
+        private void DrawGlow(Mesh mesh, Matrix4X4<float> model, Vector4D<float> color, float pulse,
+            Texture? texture = null, Vector2D<float> flow = default)
+        {
+            glowShader.SetUniform("uModel", model);
+            glowShader.SetUniform("uColor", color);
+            glowShader.SetUniform("uPulse", pulse);
+            glowShader.SetUniform("uFlow", flow);
+
+            if (texture is not null)
+            {
+                texture.Bind(TextureUnit.Texture0);
+                glowShader.SetUniform("uTexture", 0);
+                glowShader.SetUniform("uHasTexture", 1);
+            }
+            else
+            {
+                glowShader.SetUniform("uHasTexture", 0);
+            }
+
+            mesh.Draw();
         }
 
         /// <summary>
@@ -229,7 +354,15 @@ namespace DragonHoard.Core
             skybox.Dispose();
             dragon.Dispose();
             ground.Dispose();
+            volcanoMesh.Dispose();
+            lavaDiskMesh.Dispose();
+            coinMesh.Dispose();
+            orbMesh.Dispose();
             dragonTexture.Dispose();
+            groundTexture.Dispose();
+            rockTexture.Dispose();
+            lavaTexture.Dispose();
+            glowShader.Dispose();
             litShader.Dispose();
             imGui.Dispose();
             input.Dispose();

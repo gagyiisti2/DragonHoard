@@ -77,6 +77,11 @@ namespace DragonHoard.Rendering
             gl.Uniform1(GetLocation(name), value);
         }
 
+        public void SetUniform(string name, Vector2D<float> value)
+        {
+            gl.Uniform2(GetLocation(name), value.X, value.Y);
+        }
+
         public void SetUniform(string name, Vector3D<float> value)
         {
             gl.Uniform3(GetLocation(name), value.X, value.Y, value.Z);
