@@ -147,5 +147,117 @@ namespace DragonHoard.Tests.Rendering
             return new(mesh.Vertices[o], mesh.Vertices[o + 1], mesh.Vertices[o + 2]);
         }
 
+        // minden nem elfajult haromszog lapnormalja ugyanarra nez, mint az elso csucsanak normalja
+        private static void AssertCcwFromOutside(MeshData mesh)
+        {
+            for (int t = 0; t < mesh.Indices.Length; t += 3)
+            {
+                Vector3D<float> p0 = PositionOf(mesh, mesh.Indices[t]);
+                Vector3D<float> p1 = PositionOf(mesh, mesh.Indices[t + 1]);
+                Vector3D<float> p2 = PositionOf(mesh, mesh.Indices[t + 2]);
+                Vector3D<float> cross = Vector3D.Cross(p1 - p0, p2 - p0);
+
+                // elfajult haromszog (a gomb polusainal): nincs iranya
+                if (cross.Length < 1e-6f)
+                    continue;
+
+                Vector3D<float> n0 = Normal(mesh, (int)mesh.Indices[t]);
+                Assert.True(Vector3D.Dot(cross, n0) > 0f, $"triangle {t / 3} faces the wrong way");
+            }
+        }
+
+        [Fact]
+        public void Sphere_Counts()
+        {
+            MeshData sphere = Primitives.Sphere(1f, 8, 4);
+
+            Assert.Equal(45, sphere.VertexCount);   // (8 + 1) * (4 + 1)
+            Assert.Equal(192, sphere.Indices.Length); // 8 * 4 * 6
+        }
+
+        [Fact]
+        public void Sphere_VerticesOnRadius_NormalsRadial()
+        {
+            MeshData sphere = Primitives.Sphere(2f, 8, 4);
+
+            for (int i = 0; i < sphere.VertexCount; i++)
+            {
+                Vector3D<float> p = Position(sphere, i);
+                Assert.True(MathF.Abs(p.Length - 2f) < Epsilon, $"vertex {i} at distance {p.Length}");
+                Assert.True((Normal(sphere, i) - p / 2f).Length < Epsilon, $"vertex {i} normal {Normal(sphere, i)}");
+            }
+        }
+
+        [Fact]
+        public void Sphere_IsCcwFromOutside()
+        {
+            AssertCcwFromOutside(Primitives.Sphere(1f, 8, 4));
+        }
+
+        [Fact]
+        public void Cylinder_Counts()
+        {
+            MeshData cylinder = Primitives.Cylinder(1f, 2f, 8);
+
+            Assert.Equal(38, cylinder.VertexCount);  // palast 2*(8+1) + 2 fedolap * (1 + 8+1)
+            Assert.Equal(96, cylinder.Indices.Length); // palast 6*8 + 2 * 3*8
+        }
+
+        [Fact]
+        public void Cylinder_IsCcwFromOutside_AndSpansHeight()
+        {
+            MeshData cylinder = Primitives.Cylinder(1f, 2f, 8);
+            AssertCcwFromOutside(cylinder);
+
+            var ys = Enumerable.Range(0, cylinder.VertexCount).Select(i => Position(cylinder, i).Y).ToList();
+            Assert.True(MathF.Abs(ys.Min() + 1f) < Epsilon);
+            Assert.True(MathF.Abs(ys.Max() - 1f) < Epsilon);
+        }
+
+        [Fact]
+        public void Frustum_Counts()
+        {
+            MeshData frustum = Primitives.Frustum(30f, 8f, 35f, 16, 4f);
+
+            Assert.Equal(34, frustum.VertexCount);   // 2 * (16 + 1)
+            Assert.Equal(96, frustum.Indices.Length); // 6 * 16
+        }
+
+        [Fact]
+        public void Frustum_NormalsPointOutAndUp_IsCcwFromOutside()
+        {
+            MeshData frustum = Primitives.Frustum(30f, 8f, 35f, 16, 4f);
+
+            for (int i = 0; i < frustum.VertexCount; i++)
+            {
+                Vector3D<float> p = Position(frustum, i);
+                Vector3D<float> n = Normal(frustum, i);
+                Assert.True(MathF.Abs(n.Length - 1f) < Epsilon, $"vertex {i} normal length {n.Length}");
+                Assert.True(n.Y > 0f, $"vertex {i} normal {n} does not point up");
+                Assert.True(p.X * n.X + p.Z * n.Z > 0f, $"vertex {i} normal {n} does not point outward");
+            }
+
+            AssertCcwFromOutside(frustum);
+        }
+
+        [Fact]
+        public void Disk_Counts()
+        {
+            MeshData disk = Primitives.Disk(5f, 12, 1f);
+
+            Assert.Equal(14, disk.VertexCount);    // kozeppont + 12 + 1 peremcsucs
+            Assert.Equal(36, disk.Indices.Length); // 3 * 12
+        }
+
+        [Fact]
+        public void Disk_NormalsUp_IsCcwFromAbove()
+        {
+            MeshData disk = Primitives.Disk(5f, 12, 1f);
+
+            for (int i = 0; i < disk.VertexCount; i++)
+                Assert.True((Normal(disk, i) - Vector3D<float>.UnitY).Length < Epsilon);
+
+            AssertCcwFromOutside(disk);
+        }
     }
 }
