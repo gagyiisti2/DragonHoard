@@ -236,5 +236,24 @@ namespace DragonHoard.Rendering
                     indices.AddRange([center, next, current]);
             }
         }
+
+        /// <summary>
+        /// Egysegnegyzet az XY sikban ([-0.5, 0.5]), normal +Z, a +Z felol nezve CCW. A sprite-ok (billboard)
+        /// alapja: a sprite.vert a kamera fele forditja. uv mint a kocka lapjain: bal also (0,1), jobb felso (1,0).
+        /// </summary>
+        public static MeshData Quad()
+        {
+            var vertices = new List<float>(4 * MeshData.FloatsPerVertex);
+            var normal = new Vector3D<float>(0f, 0f, 1f);
+
+            AddVertex(vertices, new Vector3D<float>(-0.5f, -0.5f, 0f), normal, 0f, 1f); // bal also
+            AddVertex(vertices, new Vector3D<float>(0.5f, -0.5f, 0f), normal, 1f, 1f);  // jobb also
+            AddVertex(vertices, new Vector3D<float>(0.5f, 0.5f, 0f), normal, 1f, 0f);   // jobb felso
+            AddVertex(vertices, new Vector3D<float>(-0.5f, 0.5f, 0f), normal, 0f, 0f);  // bal felso
+
+            uint[] indices = { 0, 1, 2, 0, 2, 3 };
+
+            return new MeshData(vertices.ToArray(), indices);
+        }
     }
 }

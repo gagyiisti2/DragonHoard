@@ -259,5 +259,24 @@ namespace DragonHoard.Tests.Rendering
 
             AssertCcwFromOutside(disk);
         }
+
+        [Fact]
+        public void Quad_HasFourVerticesFacingPlusZ()
+        {
+            MeshData quad = Primitives.Quad();
+
+            Assert.Equal(4, quad.VertexCount);
+            Assert.Equal(6, quad.Indices.Length);
+            for (int i = 0; i < quad.VertexCount; i++)
+            {
+                Vector3D<float> p = Position(quad, i);
+                Assert.True((Normal(quad, i) - Vector3D<float>.UnitZ).Length < Epsilon);
+                Assert.Equal(0f, p.Z);
+                Assert.Equal(0.5f, MathF.Abs(p.X));
+                Assert.Equal(0.5f, MathF.Abs(p.Y));
+            }
+
+            AssertCcwFromOutside(quad);
+        }
     }
 }

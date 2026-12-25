@@ -54,6 +54,7 @@ namespace DragonHoard.UI
             if (inLava)
                 ImGui.TextColored(DangerRed, "LAVA!");
 
+            ImGui.TextDisabled("Space: breathe fire (1 energy)");
             ImGui.TextDisabled("F1: controls");
             ImGui.End();
         }

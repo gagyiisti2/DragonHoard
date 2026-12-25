@@ -41,6 +41,14 @@ namespace DragonHoard.Core
         private const int EnemyCount = 4;
         private const float MinGuardAltitude = 15f;
 
+        // a tuz sprite-jai: a tuzlabda animalt (5x5 kepkocka, 24 kepkocka/s), a bomba fenyudvara egyetlen kep
+        private const int FireSheetGrid = 5;
+        private const int FireSheetFrames = 25;
+        private const float FireSheetFps = 24f;
+        private const float FireballSpriteSize = 3f;
+        private const float BombGlowSize = 5f;
+        private static readonly Vector4D<float> BombGlowColor = new(1f, 0.6f, 0.3f, 0.7f);
+
         private readonly IWindow window;
 
         private GL gl = null!;
@@ -63,6 +71,9 @@ namespace DragonHoard.Core
         private Texture rockTexture = null!;
         private Texture lavaTexture = null!;
         private Texture enemyTexture = null!;
+        private Texture fireSheetTexture = null!;
+        private Texture fireGlowTexture = null!;
+        private SpriteRenderer spriteRenderer = null!;
         private Skybox skybox = null!;
 
         // a palya: rogzitett vulkanok es lavafoltok, seed alapjan elhelyezett ermek es gombok
@@ -157,6 +168,13 @@ namespace DragonHoard.Core
             enemyMesh = new Mesh(gl, MeshTools.Normalize(ColladaReader.Read(dragonXml, texcoordSet: 0), DragonWingspan));
             dragonTexture = Texture.FromResource(gl, ResourceLoader.ForGame, "Resources/Textures/dragon.jpg");
             enemyTexture = Texture.FromResource(gl, ResourceLoader.ForGame, "Resources/Textures/enemy.jpg");
+
+            // a sprite-ok szelen ne szivarogjon at a szomszedos kepkocka / a tuloldal: ClampToEdge
+            spriteRenderer = new SpriteRenderer(gl, ResourceLoader.ForGame);
+            fireSheetTexture = Texture.FromResource(gl, ResourceLoader.ForGame, "Resources/Textures/fire_sheet.png",
+                new TextureOptions(Repeat: false));
+            fireGlowTexture = Texture.FromResource(gl, ResourceLoader.ForGame, "Resources/Textures/fire.png",
+                new TextureOptions(Repeat: false));
             skybox = new Skybox(gl, ResourceLoader.ForGame, "Resources/Skybox/skybox.png");
 
             // a kamerak azonnal a helyukre kerulnek (kulonben az elso masodpercben az origobol "repulnenek be")
@@ -252,6 +270,11 @@ namespace DragonHoard.Core
                     showDebug = !showDebug;
                     break;
 
+                // egy lenyomas = egy tuzlabda (ha van energia)
+                case Key.Space when state.Status == GameStatus.Playing:
+                    CombatSystem.TryBreatheFire(dragonTransform, state, projectiles);
+                    break;
+
                 // uj jatek csak a jatek vegen (jatek kozben egy veletlen R ne torolje az eredmenyt)
                 case Key.R when state.Status != GameStatus.Playing:
                     RestartGame();
@@ -317,6 +340,9 @@ namespace DragonHoard.Core
 
             // az egbolt a jelenet UTAN: a melysege 1, ezert csak a szabad hatterben latszik
             skybox.Draw(CameraMath.WithoutTranslation(view), projection);
+
+            // a sprite-ok a skybox UTAN: nem irnak a melysegpufferbe, igy a skybox felulirna oket
+            DrawSprites(view, projection);
 
             if (showDebug)
                 DrawDebugWindow();
@@ -392,6 +418,27 @@ namespace DragonHoard.Core
             }
         }
 
+        /// <summary>A tuzlabdak (animalt lang) es a lavabombak fenyudvara, kamera fele forditott sprite-okkal.</summary>
+        private void DrawSprites(Matrix4X4<float> view, Matrix4X4<float> projection)
+        {
+            spriteRenderer.Begin(view, projection);
+
+            foreach (Projectile projectile in projectiles)
+            {
+                if (projectile.Kind == ProjectileKind.Fireball)
+                {
+                    int frame = SpriteSheet.FrameAt(projectile.Age, FireSheetFps, FireSheetFrames);
+                    spriteRenderer.Draw(fireSheetTexture, projectile.Position, FireballSpriteSize, frame, FireSheetGrid, White);
+                }
+                else
+                {
+                    spriteRenderer.Draw(fireGlowTexture, projectile.Position, BombGlowSize, frame: 0, grid: 1, BombGlowColor);
+                }
+            }
+
+            spriteRenderer.End();
+        }
+
         /// <summary>
         /// Egy objektum a glow shaderrel. Az uNormal-t es az uViewPos-t szandekosan nem allitja:
         /// a glow.frag nem hasznalja oket, ezert a linker kidobhatja, es a SetUniform hibat jelezne.
@@ -454,7 +501,8 @@ namespace DragonHoard.Core
             Vector3D<float> position = dragonTransform.Position;
             ImGui.Text($"Dragon: ({position.X:F1}, {position.Y:F1}, {position.Z:F1})  speed: {flight.Speed:F1}");
             ImGui.Text("A/D turn, W/S climb, Shift/Ctrl speed");
-            ImGui.Text("C camera, R restart (after game over), F1 hide");
+            ImGui.Text("Space breathe fire (1 energy), C camera");
+            ImGui.Text("R restart (after game over), F1 hide");
             ImGui.End();
         }
 
@@ -479,6 +527,9 @@ namespace DragonHoard.Core
             enemyMesh.Dispose();
             bombMesh.Dispose();
             enemyTexture.Dispose();
+            fireSheetTexture.Dispose();
+            fireGlowTexture.Dispose();
+            spriteRenderer.Dispose();
             dragonTexture.Dispose();
             groundTexture.Dispose();
             rockTexture.Dispose();
