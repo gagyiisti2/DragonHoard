@@ -2,6 +2,7 @@ using DragonHoard.Assets;
 using DragonHoard.Gameplay;
 using DragonHoard.Rendering;
 using DragonHoard.Rendering.Cameras;
+using DragonHoard.UI;
 using ImGuiNET;
 using Silk.NET.Input;
 using Silk.NET.Maths;
@@ -34,6 +35,7 @@ namespace DragonHoard.Core
         private static readonly Vector4D<float> LavaColor = new(1f, 0.55f, 0.2f, 1f);
         private static readonly Vector4D<float> EnergyColor = new(0.35f, 0.85f, 1f, 1f);
         private static readonly Vector2D<float> LavaFlow = new(0.02f, 0.01f);
+        private static readonly Vector3D<float> DragonStart = new(0f, 10f, 0f);
 
         private readonly IWindow window;
 
@@ -64,8 +66,13 @@ namespace DragonHoard.Core
         private float time;
 
         // a jatekos sarkanya: a helye/iranya es a repulesmodell (tisztan szamolo resz, GL nelkul)
-        private readonly Transform dragonTransform = new() { Position = new Vector3D<float>(0f, 10f, 0f) };
-        private readonly FlightController flight = new();
+        private readonly Transform dragonTransform = new() { Position = DragonStart };
+        private FlightController flight = new();
+
+        // a jatek allapota (arany, elet, energia, ido) es hogy a sarkany eppen lava felett van-e
+        private readonly GameState state = new();
+        private bool inLava;
+        private bool showDebug;
 
         // ket valtogathato kamera (C billentyu); mindketto minden kepkockaban koveti a sarkanyt
         private readonly ThirdPersonCamera thirdPersonCamera = new();
@@ -136,7 +143,17 @@ namespace DragonHoard.Core
             float dt = (float)deltaTime;
             time += dt;
 
-            flight.Update(dragonTransform, ReadFlightInput(), dt);
+            // a jatek vege utan a sarkany megall (a kamera es az animaciok mennek tovabb)
+            if (state.Status == GameStatus.Playing)
+                flight.Update(dragonTransform, ReadFlightInput(), dt);
+
+            // palyahatar, plafon, talaj es vulkan: a sarkany felcsuszik a vulkan oldalan
+            dragonTransform.Position = WorldBounds.Clamp(dragonTransform.Position, layout);
+
+            PickupSystem.CollectTouching(dragonTransform.Position, collectibles, time, state);
+            inLava = state.Status == GameStatus.Playing
+                && HazardSystem.ApplyLava(dragonTransform.Position, layout.LavaAreas, dt, state);
+            state.Update(dt);
 
             thirdPersonCamera.Follow(dragonTransform, dt);
             firstPersonCamera.Follow(dragonTransform);
@@ -177,8 +194,38 @@ namespace DragonHoard.Core
             if (ImGui.GetIO().WantCaptureKeyboard)
                 return;
 
-            if (key == Key.C)
-                cameraMode = cameraMode.Next();
+            switch (key)
+            {
+                case Key.C:
+                    cameraMode = cameraMode.Next();
+                    break;
+
+                case Key.F1:
+                    showDebug = !showDebug;
+                    break;
+
+                // uj jatek csak a jatek vegen (jatek kozben egy veletlen R ne torolje az eredmenyt)
+                case Key.R when state.Status != GameStatus.Playing:
+                    RestartGame();
+                    break;
+            }
+        }
+
+        /// <summary>Minden a kezdoallapotba: jatekallapot, targyak, a sarkany helye es sebessege, kamera.</summary>
+        private void RestartGame()
+        {
+            state.Reset();
+            foreach (Collectible item in collectibles)
+                item.IsCollected = false;
+
+            dragonTransform.Position = DragonStart;
+            dragonTransform.Yaw = 0f;
+            dragonTransform.Pitch = 0f;
+            dragonTransform.Roll = 0f;
+            flight = new FlightController();
+
+            thirdPersonCamera.Snap(dragonTransform);
+            firstPersonCamera.Follow(dragonTransform);
         }
 
         private void OnRender(double deltaTime)
@@ -211,7 +258,9 @@ namespace DragonHoard.Core
             // az egbolt a jelenet UTAN: a melysege 1, ezert csak a szabad hatterben latszik
             skybox.Draw(CameraMath.WithoutTranslation(view), projection);
 
-            DrawDebugWindow();
+            if (showDebug)
+                DrawDebugWindow();
+            Hud.Draw(state, inLava);
 
             imGui.Render();
         }
@@ -336,7 +385,8 @@ namespace DragonHoard.Core
 
             Vector3D<float> position = dragonTransform.Position;
             ImGui.Text($"Dragon: ({position.X:F1}, {position.Y:F1}, {position.Z:F1})  speed: {flight.Speed:F1}");
-            ImGui.Text("A/D turn, W/S climb, Shift/Ctrl speed, C camera");
+            ImGui.Text("A/D turn, W/S climb, Shift/Ctrl speed");
+            ImGui.Text("C camera, R restart (after game over), F1 hide");
             ImGui.End();
         }
 
