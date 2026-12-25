@@ -1,4 +1,5 @@
 using DragonHoard.Assets;
+using DragonHoard.Gameplay;
 using DragonHoard.Rendering;
 using DragonHoard.Rendering.Cameras;
 using ImGuiNET;
@@ -24,7 +25,6 @@ namespace DragonHoard.Core
         private const float NearPlane = 0.1f;
         private const float FarPlane = 1000f;
 
-        private const float CameraRotationSpeed = MathF.PI / 2f; // 90 fok masodpercenkent
         private const float DragonWingspan = 6f;
 
         private readonly IWindow window;
@@ -39,7 +39,16 @@ namespace DragonHoard.Core
         private Mesh dragon = null!;
         private Texture dragonTexture = null!;
         private Skybox skybox = null!;
-        private readonly OrbitCamera camera = new OrbitCamera(new Vector3D<float>(0f, 3f, 0f), distance: 12f, yaw: 0f, pitch: 0.3f);
+
+        // a jatekos sarkanya: a helye/iranya es a repulesmodell (tisztan szamolo resz, GL nelkul)
+        private readonly Transform dragonTransform = new() { Position = new Vector3D<float>(0f, 10f, 0f) };
+        private readonly FlightController flight = new();
+
+        // ket valtogathato kamera (C billentyu); mindketto minden kepkockaban koveti a sarkanyt
+        private readonly ThirdPersonCamera thirdPersonCamera = new();
+        private readonly FirstPersonCamera firstPersonCamera = new();
+        private CameraMode cameraMode = CameraMode.ThirdPerson;
+
         public Game(IWindow window)
         {
             this.window = window;
@@ -51,12 +60,16 @@ namespace DragonHoard.Core
             window.Closing += OnClosing;
         }
 
+        private ICamera ActiveCamera =>
+            cameraMode == CameraMode.ThirdPerson ? thirdPersonCamera : (ICamera)firstPersonCamera;
+
         private void OnLoad()
         {
             gl = window.CreateOpenGL();
             input = window.CreateInput();
             keyboard = input.Keyboards.FirstOrDefault()
                 ?? throw new InvalidOperationException("No keyboard found.");
+            keyboard.KeyDown += OnKeyDown;
             imGui = new ImGuiController(gl, window, input);
 
             gl.ClearColor(0.15f, 0.05f, 0.03f, 1f);
@@ -75,46 +88,66 @@ namespace DragonHoard.Core
             dragon = new Mesh(gl, MeshTools.Normalize(dragonData, DragonWingspan));
             dragonTexture = Texture.FromResource(gl, ResourceLoader.ForGame, "Resources/Textures/dragon.jpg");
             skybox = new Skybox(gl, ResourceLoader.ForGame, "Resources/Skybox/skybox.png");
-        }
 
+            // a kamerak azonnal a helyukre kerulnek (kulonben az elso masodpercben az origobol "repulnenek be")
+            thirdPersonCamera.Snap(dragonTransform);
+            firstPersonCamera.Follow(dragonTransform);
+        }
 
         private void OnUpdate(double deltaTime)
         {
             float dt = (float)deltaTime;
 
-            UpdateCamera(dt);
+            flight.Update(dragonTransform, ReadFlightInput(), dt);
+
+            thirdPersonCamera.Follow(dragonTransform, dt);
+            firstPersonCamera.Follow(dragonTransform);
 
             imGui.Update(dt);
         }
 
         /// <summary>
-        /// Folyamatos iranyitas: amig a billentyu le van nyomva, a kamera forog.
-        /// A deltaTime-mal valo szorzas miatt a sebesseg nem fugg a kepkockaszamtol.
+        /// Folyamatos iranyitas: amig a billentyu le van nyomva, addig hat (a dt-t a FlightController kezeli).
         /// </summary>
-        private void UpdateCamera(float dt)
+        private FlightInput ReadFlightInput()
         {
-            // ha egy ImGui-mezobe irunk, ne mozogjon a kamera (a Rubik-kockanal tanultuk)
+            // ha egy ImGui-mezobe irunk, ne iranyitsuk kozben a sarkanyt
+            if (ImGui.GetIO().WantCaptureKeyboard)
+                return default;
+
+            return new FlightInput(
+                Turn: Axis(Key.D, Key.A),
+                Climb: Axis(Key.W, Key.S),
+                Throttle: Axis(Key.ShiftLeft, Key.ControlLeft));
+        }
+
+        /// <summary>+1, ha csak a pozitiv billentyu van lenyomva, -1, ha csak a negativ, kulonben 0.</summary>
+        private float Axis(Key positive, Key negative)
+        {
+            float value = 0f;
+            if (keyboard.IsKeyPressed(positive)) value += 1f;
+            if (keyboard.IsKeyPressed(negative)) value -= 1f;
+            return value;
+        }
+
+        /// <summary>
+        /// Egyszeri lenyomasra reagalo billentyuk (esemenybol, nem lekerdezessel: igy egy lenyomas
+        /// pontosan egy valtas, akarmeddig tartjuk lenyomva).
+        /// </summary>
+        private void OnKeyDown(IKeyboard sender, Key key, int scancode)
+        {
             if (ImGui.GetIO().WantCaptureKeyboard)
                 return;
 
-            float yawInput = 0f;
-            float pitchInput = 0f;
-            if (keyboard.IsKeyPressed(Key.Left)) yawInput -= 1f;
-            if (keyboard.IsKeyPressed(Key.Right)) yawInput += 1f;
-            if (keyboard.IsKeyPressed(Key.Up)) pitchInput += 1f;
-            if (keyboard.IsKeyPressed(Key.Down)) pitchInput -= 1f;
-
-            camera.Rotate(yawInput * CameraRotationSpeed * dt, pitchInput * CameraRotationSpeed * dt);
-
-            // 1: masodpercenkent felere kozelit, 2: ketszeresre tavolodik
-            if (keyboard.IsKeyPressed(Key.Number1)) camera.Zoom(MathF.Pow(0.5f, dt));
-            if (keyboard.IsKeyPressed(Key.Number2)) camera.Zoom(MathF.Pow(2f, dt));
+            if (key == Key.C)
+                cameraMode = cameraMode.Next();
         }
 
         private void OnRender(double deltaTime)
         {
             gl.Clear(ClearBufferMask.ColorBufferBit | ClearBufferMask.DepthBufferBit);
 
+            ICamera camera = ActiveCamera;
             Matrix4X4<float> view = camera.ViewMatrix;
             Matrix4X4<float> projection = Matrix4X4.CreatePerspectiveFieldOfView(
                 FieldOfView, CameraMath.AspectRatio(window.FramebufferSize), NearPlane, FarPlane);
@@ -126,14 +159,15 @@ namespace DragonHoard.Core
             litShader.SetUniform("uLightPos", new Vector3D<float>(200f, 300f, 100f));
             litShader.SetUniform("uLightColor", new Vector3D<float>(1f, 1f, 1f));
             litShader.SetUniform("uViewPos", camera.Position);
-            
+
             DrawLit(ground, Matrix4X4<float>.Identity, new Vector4D<float>(0.25f, 0.12f, 0.08f, 1f), shininess: 8f);
 
             // a szarnyhartya egyoldalu: hatlap-eldobassal az egyik oldalrol eltunne
             gl.Disable(EnableCap.CullFace);
-            DrawLit(dragon, Matrix4X4.CreateTranslation(0f, 3f, 0f), new Vector4D<float>(1f, 1f, 1f, 1f),
+            DrawLit(dragon, dragonTransform.ModelMatrix, new Vector4D<float>(1f, 1f, 1f, 1f),
                 shininess: 16f, texture: dragonTexture);
             gl.Enable(EnableCap.CullFace);
+
             // az egbolt a jelenet UTAN: a melysege 1, ezert csak a szabad hatterben latszik
             skybox.Draw(CameraMath.WithoutTranslation(view), projection);
 
@@ -173,10 +207,11 @@ namespace DragonHoard.Core
             ImGui.Begin("Debug", ImGuiWindowFlags.AlwaysAutoResize);
             // az ImGui sajat, kisimitott FPS-erteke (nem ugral kepkockankent)
             ImGui.Text($"FPS: {ImGui.GetIO().Framerate:F0}");
+            ImGui.Text($"Camera: {cameraMode}");
 
-            Vector3D<float> position = camera.Position;
-            ImGui.Text($"Camera: ({position.X:F1}, {position.Y:F1}, {position.Z:F1})  distance: {camera.Distance:F1}");
-            ImGui.Text("Arrows: rotate, 1/2: zoom in/out");
+            Vector3D<float> position = dragonTransform.Position;
+            ImGui.Text($"Dragon: ({position.X:F1}, {position.Y:F1}, {position.Z:F1})  speed: {flight.Speed:F1}");
+            ImGui.Text("A/D turn, W/S climb, Shift/Ctrl speed, C camera");
             ImGui.End();
         }
 
@@ -187,6 +222,9 @@ namespace DragonHoard.Core
 
         private void OnClosing()
         {
+            // az input itt szunik meg, ezert itt iratkozunk le a billentyuzet esemenyerol
+            keyboard.KeyDown -= OnKeyDown;
+
             // a GL kontextus itt meg el, ezert itt kell felszabaditani mindent, ami a GPU-n van
             skybox.Dispose();
             dragon.Dispose();
