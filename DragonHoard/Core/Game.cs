@@ -36,6 +36,10 @@ namespace DragonHoard.Core
         private static readonly Vector4D<float> EnergyColor = new(0.35f, 0.85f, 1f, 1f);
         private static readonly Vector2D<float> LavaFlow = new(0.02f, 0.01f);
         private static readonly Vector3D<float> DragonStart = new(0f, 10f, 0f);
+        private static readonly Vector4D<float> White = new(1f, 1f, 1f, 1f);
+        private static readonly Vector4D<float> StunnedTint = new(0.5f, 0.55f, 0.9f, 1f);
+        private const int EnemyCount = 4;
+        private const float MinGuardAltitude = 15f;
 
         private readonly IWindow window;
 
@@ -52,15 +56,23 @@ namespace DragonHoard.Core
         private Mesh lavaDiskMesh = null!;
         private Mesh coinMesh = null!;
         private Mesh orbMesh = null!;
+        private Mesh enemyMesh = null!;
+        private Mesh bombMesh = null!;
         private Texture dragonTexture = null!;
         private Texture groundTexture = null!;
         private Texture rockTexture = null!;
         private Texture lavaTexture = null!;
+        private Texture enemyTexture = null!;
         private Skybox skybox = null!;
 
         // a palya: rogzitett vulkanok es lavafoltok, seed alapjan elhelyezett ermek es gombok
         private readonly WorldLayout layout = WorldLayout.Create(WorldSeed);
         private readonly List<Collectible> collectibles = new();
+
+        // ellenseges sarkanyok (az elso negy erme korul koroznek), a vulkanok kilovoi es a repulo lovedekek
+        private readonly List<EnemyDragon> enemies = new();
+        private readonly VolcanoLauncher launcher;
+        private readonly List<Projectile> projectiles = new();
 
         // a jatek kezdete ota eltelt ido (a lebegeshez, forgashoz es a lava folyasahoz)
         private float time;
@@ -85,6 +97,17 @@ namespace DragonHoard.Core
 
             collectibles.AddRange(layout.GoldPositions.Select(p => new Collectible(CollectibleKind.Gold, p)));
             collectibles.AddRange(layout.EnergyPositions.Select(p => new Collectible(CollectibleKind.Energy, p)));
+
+            // mindegyik orzo mas szogbol indul a korpalyajan, igy nem egyszerre fordulnak
+            for (int i = 0; i < EnemyCount; i++)
+            {
+                // legalabb MinGuardAltitude magasan korozik: egy alacsony erme melletti vulkan oldala
+                // kulonben a korpalya ala nyulna, es a visszatero sarkany sosem erne vissza a korere
+                Vector3D<float> gold = layout.GoldPositions[i];
+                var home = new Vector3D<float>(gold.X, MathF.Max(gold.Y, MinGuardAltitude), gold.Z);
+                enemies.Add(new EnemyDragon(home, startAngle: i * MathF.PI / 2f));
+            }
+            launcher = new VolcanoLauncher(layout, WorldSeed);
 
             window.Load += OnLoad;
             window.Update += OnUpdate;
@@ -122,15 +145,18 @@ namespace DragonHoard.Core
             lavaDiskMesh = new Mesh(gl, Primitives.Disk(1f, 32, 1f));       // egysegsugaru, rajzolaskor meretezve
             coinMesh = new Mesh(gl, Primitives.Cylinder(1f, 0.15f, 24));
             orbMesh = new Mesh(gl, Primitives.Sphere(1.2f, 24, 16));
+            bombMesh = new Mesh(gl, Primitives.Sphere(1.5f, 16, 12));
 
             groundTexture = Texture.FromResource(gl, ResourceLoader.ForGame, "Resources/Textures/ground.jpg");
             rockTexture = Texture.FromResource(gl, ResourceLoader.ForGame, "Resources/Textures/rock.jpg");
             lavaTexture = Texture.FromResource(gl, ResourceLoader.ForGame, "Resources/Textures/lava.jpg");
 
-            MeshData dragonData = ColladaReader.Read(
-                ResourceLoader.ForGame.ReadText("Resources/Models/dragon.dae"), texcoordSet: 1);
-            dragon = new Mesh(gl, MeshTools.Normalize(dragonData, DragonWingspan));
+            // ugyanaz a modell ket uv-keszlettel: a jatekosnak az 1-es (sotet textura), az ellensegnek a 0-s (szurke)
+            string dragonXml = ResourceLoader.ForGame.ReadText("Resources/Models/dragon.dae");
+            dragon = new Mesh(gl, MeshTools.Normalize(ColladaReader.Read(dragonXml, texcoordSet: 1), DragonWingspan));
+            enemyMesh = new Mesh(gl, MeshTools.Normalize(ColladaReader.Read(dragonXml, texcoordSet: 0), DragonWingspan));
             dragonTexture = Texture.FromResource(gl, ResourceLoader.ForGame, "Resources/Textures/dragon.jpg");
+            enemyTexture = Texture.FromResource(gl, ResourceLoader.ForGame, "Resources/Textures/enemy.jpg");
             skybox = new Skybox(gl, ResourceLoader.ForGame, "Resources/Skybox/skybox.png");
 
             // a kamerak azonnal a helyukre kerulnek (kulonben az elso masodpercben az origobol "repulnenek be")
@@ -155,10 +181,32 @@ namespace DragonHoard.Core
                 && HazardSystem.ApplyLava(dragonTransform.Position, layout.LavaAreas, dt, state);
             state.Update(dt);
 
+            UpdateEnemiesAndProjectiles(dt);
+
             thirdPersonCamera.Follow(dragonTransform, dt);
             firstPersonCamera.Follow(dragonTransform);
 
             imGui.Update(dt);
+        }
+
+        /// <summary>
+        /// Az onalloan mozgo ellenfelek es lovedekek, majd a talalatok. A jatek vege utan is mozognak
+        /// (a vilag el), de a CombatSystem ilyenkor mar nem sebez.
+        /// </summary>
+        private void UpdateEnemiesAndProjectiles(float dt)
+        {
+            foreach (EnemyDragon enemy in enemies)
+            {
+                enemy.Update(dt, dragonTransform.Position);
+                // az ellenseg se repuljon vulkanba vagy a palyan kivulre
+                enemy.Transform.Position = WorldBounds.Clamp(enemy.Transform.Position, layout);
+            }
+
+            projectiles.AddRange(launcher.Update(dt));
+            foreach (Projectile projectile in projectiles)
+                projectile.Update(dt, layout);
+
+            CombatSystem.Resolve(dragonTransform.Position, enemies, projectiles, state);
         }
 
         /// <summary>
@@ -224,6 +272,11 @@ namespace DragonHoard.Core
             dragonTransform.Roll = 0f;
             flight = new FlightController();
 
+            foreach (EnemyDragon enemy in enemies)
+                enemy.Reset();
+            launcher.Reset();
+            projectiles.Clear();
+
             thirdPersonCamera.Snap(dragonTransform);
             firstPersonCamera.Follow(dragonTransform);
         }
@@ -251,6 +304,13 @@ namespace DragonHoard.Core
             gl.Disable(EnableCap.CullFace);
             DrawLit(dragon, dragonTransform.ModelMatrix, new Vector4D<float>(1f, 1f, 1f, 1f),
                 shininess: 16f, texture: dragonTexture);
+
+            // kiutve kekes es porog (a Roll-t az EnemyDragon allitja)
+            foreach (EnemyDragon enemy in enemies)
+            {
+                Vector4D<float> tint = enemy.State == EnemyState.Stunned ? StunnedTint : White;
+                DrawLit(enemyMesh, enemy.Transform.ModelMatrix, tint, shininess: 16f, texture: enemyTexture);
+            }
             gl.Enable(EnableCap.CullFace);
 
             DrawGlowingObjects(view, projection);
@@ -321,6 +381,14 @@ namespace DragonHoard.Core
                     continue;
 
                 DrawGlow(orbMesh, Matrix4X4.CreateTranslation(orb.Position(time)), EnergyColor, pulse: 0.3f);
+            }
+
+            foreach (Projectile projectile in projectiles)
+            {
+                if (projectile.Kind != ProjectileKind.LavaBomb)
+                    continue;
+
+                DrawGlow(bombMesh, Matrix4X4.CreateTranslation(projectile.Position), LavaColor, pulse: 0.3f, lavaTexture, LavaFlow);
             }
         }
 
@@ -408,6 +476,9 @@ namespace DragonHoard.Core
             lavaDiskMesh.Dispose();
             coinMesh.Dispose();
             orbMesh.Dispose();
+            enemyMesh.Dispose();
+            bombMesh.Dispose();
+            enemyTexture.Dispose();
             dragonTexture.Dispose();
             groundTexture.Dispose();
             rockTexture.Dispose();
